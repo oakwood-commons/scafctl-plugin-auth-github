@@ -1,0 +1,40 @@
+# Example solution exercising the github auth handler.
+#
+# Authenticate first, then run the solution:
+#   scafctl auth login github
+#   scafctl run solution -f ./examples/solution.yaml
+#
+# For non-interactive environments, validate and persist a PAT:
+#   GH_TOKEN="$TOKEN" scafctl auth login github --flow pat
+apiVersion: scafctl.io/v1
+kind: Solution
+metadata:
+  name: github-example
+  version: 1.0.0
+  description: "Fetch authenticated user profile data using the github auth handler"
+
+bundle:
+  plugins:
+    - name: github
+      kind: auth-handler
+      version: ">=0.1.0"
+
+spec:
+  resolvers:
+    user:
+      description: "Fetch the authenticated GitHub user profile"
+      resolve:
+        with:
+          - provider: http
+            inputs:
+              url: https://api.github.com/user
+              authProvider: github
+              autoParseJson: true
+  workflow:
+    actions:
+      show:
+        description: "Display the authenticated GitHub user profile"
+        provider: message
+        inputs:
+          data:
+            rslvr: user
