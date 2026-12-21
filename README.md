@@ -12,20 +12,20 @@ This plugin uses the following names across different surfaces:
 | Go module | `github.com/oakwood-commons/scafctl-plugin-auth-github` |
 | Binary | `scafctl-plugin-auth-github` |
 | Auth handler name | `github` |
-| Catalog artifact | `auth-github` |
+| Catalog artifact | `github` |
 
-The **auth handler name** is what users reference in CLI commands and solutions (`auth: github`).
+The **auth handler name** is what users reference in CLI commands and solutions (`authProvider: github`).
 It comes from the RPC contract (`GetAuthHandlers`), not from the binary filename.
 
 ## Installation
 
-```bash
-# Build from source
-task build
+~~~bash
+# Build from source using scafctl actions.yaml
+scafctl run action build
 
 # Or download from releases
-gh release download --repo github.com/oakwood-commons/scafctl-plugin-auth-github
-```
+gh release download --repo oakwood-commons/scafctl-plugin-auth-github
+~~~
 
 ## Usage
 
@@ -86,82 +86,88 @@ Environment variables:
 
 During the authorization code + PKCE interactive flow (`clientSecret` configured), the loopback callback server renders branded HTML pages supplied by the host via `ProviderConfig.AuthCallbackPages` (falling back to the built-in `oauth-helpers` pages when unset, and enforcing `MaxAuthCallbackPageBytes`). Callback completion is deferred until authorization code exchange and credential storage finish so post-callback failures render `503 Service Unavailable` with the failure page instead of a false-positive success page.
 
-Once authenticated, reference it in HTTP requests:
+### Use in a Solution
 
-```yaml
+Once authenticated, reference the handler in HTTP requests (see [examples/solution.yaml](examples/solution.yaml)):
+
+~~~yaml
 resolvers:
-  data:
+  user:
     resolve:
       with:
         - provider: http
           inputs:
-            url: https://api.example.com/data
-            auth: github
-```
+            url: https://api.github.com/user
+            authProvider: github
+            autoParseJson: true
+~~~
 
 ## Development
 
-```bash
-# Run tests
-task test
+Actions are defined in [actions.yaml](actions.yaml) and executed with `scafctl`:
+
+~~~bash
+# Run tests (with race detector)
+scafctl run action test
+
+# Run tests with coverage
+scafctl run action test-cover
+
+# Check formatting (gofmt -s)
+scafctl run action format-check
+
+# Run benchmarks
+scafctl run action bench
 
 # Run linter
-task lint
+scafctl run action lint
 
-# Build
-task build
+# Build plugin binary
+scafctl run action build
 
-# Full CI pipeline (lint + test + build)
-task ci
-```
+# Full local CI pipeline (format-check, lint, test, build)
+scafctl run action ci
+~~~
 
+Validate solution definitions after editing `actions.yaml` or `examples/solution.yaml`:
 
+~~~bash
+scafctl validate -f actions.yaml
+scafctl validate -f examples/solution.yaml
+~~~
 
 ## Release
 
 ### Publishing to a catalog
 
-A tagged release should publish both the provider artifact and refresh the
-catalog index:
+A tagged release publishes both the multi-platform plugin OCI artifact and
+refreshes the shared catalog index:
 
-```bash
-# Publish the provider artifact
-scafctl catalog push auth-github --version v1.0.0
+~~~bash
+# Publish the plugin artifact
+scafctl catalog push auth-handler github@1.0.0 --catalog oci://ghcr.io/<REGISTRY_OWNER>
 
-# Refresh the catalog index so the provider is discoverable
+# Refresh the catalog index so the plugin is discoverable
 scafctl catalog index push --catalog oci://ghcr.io/<REGISTRY_OWNER>
-```
+~~~
 
 Both steps are required. Publishing the artifact alone does not make the
-provider appear in catalog listings.
+plugin appear in catalog listings.
 
 ### CI release workflow
 
-The release workflow needs two kinds of authentication:
+`.github/workflows/release.yaml` delegates to the shared
+`oakwood-commons/.github/.github/workflows/plugin-release.yml@v1` workflow on
+`v*` tags. It verifies tests, builds six platform archives with GoReleaser v2,
+generates archive SBOMs, signs release checksums and OCI artifacts with keyless
+Cosign, pushes the catalog artifact, and refreshes the shared catalog index.
 
-1. **Container registry auth** for OCI push operations (`docker login` or equivalent).
-2. **scafctl auth** for catalog operations (`scafctl auth login github --flow pat --registry ghcr.io --write-registry-auth`).
+### Required permissions
 
-Standard `docker login` is not sufficient for `scafctl catalog index push`.
-
-### Required secrets
-
-| Secret | Scopes | Purpose |
-|--------|--------|---------|
-| `GITHUB_TOKEN` | Default | Build, test, create release |
-| `CATALOG_PUSH_TOKEN` | `repo`, `read:packages`, `write:packages` | Publish artifact and refresh catalog index |
-
-Create the publishing secret at the org or repo level:
-
-```bash
-gh secret set CATALOG_PUSH_TOKEN --org <ORG> --repos scafctl-plugin-auth-github --body "$TOKEN"
-```
-
-### Token strategy
-
-For official providers, use a machine account or GitHub App for the publishing
-token rather than a personal account. This avoids tying release capability to
-an individual developer.
+No static publishing token secret is required. The release workflow uses the
+job-scoped `GITHUB_TOKEN` with `contents: write`, `packages: write`, and
+`id-token: write` (relying on the repository's Actions write grant on the
+shared catalog-index package).
 
 ## Contributing
 

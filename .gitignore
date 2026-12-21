@@ -9,15 +9,18 @@
 
 # Coverage
 coverage.*
+/coverage.out
 *.coverprofile
+/cover/
 
 # Go workspace
 go.work
 go.work.sum
 
 # Build artifacts
-/dist
-/.task
+/dist/
+/temp/
+/.scafctl/
 
 # Editor/IDE
 .vscode/*
